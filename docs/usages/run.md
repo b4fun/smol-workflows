@@ -94,8 +94,6 @@ smol-wf run ./workflow.mjs --agent-provider pi
 
 A workflow can still override the provider for individual calls with `agent(prompt, { provider })` or phase metadata.
 
-`github-copilot` requires a signed-in GitHub Copilot CLI with `--usage-output-file` support (tested with `copilot` 1.0.107). The provider does not grant blanket tool permissions. It accepts bare model IDs and the `github-copilot` model qualifier, passes `thinking` through as `--reasoning-effort`, and requests schema output as JSON in the prompt.
-
 ### `--model-map <alias>:<selector>`
 
 Define a model alias that workflow scripts can use in `agent(prompt, { model })` or phase metadata. The flag may be repeated.
