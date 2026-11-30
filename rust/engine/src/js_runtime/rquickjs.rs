@@ -87,6 +87,8 @@ type WorkflowIntrinsics = (
 
 const WORKFLOW_EXTRA_MODULE: &str = "workflow:extra";
 const WORKFLOW_SANDBOX_MODULE: &str = "workflow:sandbox";
+const WORKFLOW_JSON_SCHEMA_MODULE: &str = "workflow:json-schema";
+const WORKFLOW_IMPORT_RESTRICTION: &str = "workflow imports are restricted; only workflow:extra, workflow:sandbox, and workflow:json-schema are available";
 // Default safety cap for workflow sleeps. This prevents accidental effectively
 // infinite sleeps while still allowing long durable waits. Embedders can
 // override it with `RQuickJSWorkflowRuntime::with_max_sleep_ms`.
@@ -125,12 +127,13 @@ impl Resolver for WorkflowModuleResolver {
         name: &str,
     ) -> rquickjs::Result<String> {
         match name {
-            WORKFLOW_EXTRA_MODULE => Ok(WORKFLOW_EXTRA_MODULE.to_string()),
-            WORKFLOW_SANDBOX_MODULE => Ok(WORKFLOW_SANDBOX_MODULE.to_string()),
+            WORKFLOW_EXTRA_MODULE | WORKFLOW_SANDBOX_MODULE | WORKFLOW_JSON_SCHEMA_MODULE => {
+                Ok(name.to_owned())
+            }
             _ => Err(RQuickJSError::new_resolving_message(
                 base,
                 name,
-                "workflow imports are restricted; only workflow:extra and workflow:sandbox are available",
+                WORKFLOW_IMPORT_RESTRICTION,
             )),
         }
     }
@@ -156,9 +159,14 @@ impl Loader for WorkflowModuleLoader {
                 WORKFLOW_SANDBOX_MODULE,
                 include_str!("assets/workflow_sandbox.js"),
             ),
+            WORKFLOW_JSON_SCHEMA_MODULE => Module::declare(
+                ctx.clone(),
+                WORKFLOW_JSON_SCHEMA_MODULE,
+                include_str!("assets/workflow_json_schema.js"),
+            ),
             _ => Err(RQuickJSError::new_loading_message(
                 name,
-                "workflow imports are restricted; only workflow:extra and workflow:sandbox are available",
+                WORKFLOW_IMPORT_RESTRICTION,
             )),
         }
     }

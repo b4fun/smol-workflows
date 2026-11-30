@@ -161,6 +161,33 @@ if (result) {
 export default result;
 ```
 
+### JSON Schema builders
+
+Import `workflow:json-schema` to build plain JSON Schema without writing the keywords by hand. The runner provides the built-in module, and the SDK supplies its TypeScript types.
+
+```ts
+import * as schemaBuilder from "workflow:json-schema";
+
+const text = schemaBuilder.string({ minLength: 1 });
+const positiveInteger = schemaBuilder.integer({ minimum: 1 });
+const claimRef = schemaBuilder.object({ claim_id: text, revision: positiveInteger });
+const target = schemaBuilder.union([claimRef, schemaBuilder.object({ evidence_id: text })]);
+
+const schema = schemaBuilder.object({
+  target,
+  lines: schemaBuilder.nullable(schemaBuilder.array(positiveInteger, { minItems: 2, maxItems: 2 })),
+  verdict: schemaBuilder.enumeration(["supported", "refuted", "inconclusive"], {
+    description: "Whether the evidence supports the claim.",
+  }),
+}, { title: "Claim verification" });
+
+export default await agent("Verify the claim", { schema });
+```
+
+`object` requires every listed property and disallows extra properties by default. Override those defaults with `required` and `additionalProperties`.
+
+The builder options accept Draft 2020-12 keywords, including annotations such as `description`, `examples`, and `deprecated`. Use `schemaBuilder.schema({...})` for a literal schema, or compose raw fragments directly with builder results. The engine validates structured results; TypeScript inference and provider-native output may support a narrower subset of keywords.
+
 ## Sandbox isolation
 
 An agent step may request sandbox isolation by referencing a sandbox profile configured in the workflow runner/project/user settings. Profiles use `<provider>/<profile>` names:

@@ -155,13 +155,14 @@ declare module "workflow:extra" {
 
 ## Sandbox and import policy
 
-The runtime should continue to deny arbitrary imports. `workflow:extra` and [`workflow:sandbox`](workflow_sandbox.md) are explicit allowlisted virtual modules.
+The runtime should continue to deny arbitrary imports. `workflow:extra`, [`workflow:sandbox`](workflow_sandbox.md), and `workflow:json-schema` are explicit allowlisted virtual modules.
 
 Allowed:
 
 ```js
 import { sleep } from "workflow:extra";
 import { exec } from "workflow:sandbox";
+import * as schemaBuilder from "workflow:json-schema";
 ```
 
 Denied:
