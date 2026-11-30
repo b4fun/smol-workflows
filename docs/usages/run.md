@@ -76,6 +76,7 @@ Supported built-in providers:
 - `debug`
 - `claude-code`
 - `codex`
+- `github-copilot`
 - `opencode`
 - `pi`
 

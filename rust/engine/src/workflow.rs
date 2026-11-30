@@ -2206,6 +2206,14 @@ fn validate_model_selector_for_provider(
                 "Claude Code model selectors do not support ?provider=... or provider/model form"
             );
         }
+        "github-copilot"
+            if !matches!(
+                resolved.model_provider.as_deref(),
+                None | Some("github-copilot")
+            ) =>
+        {
+            bail!("GitHub Copilot model selectors only support the github-copilot model provider");
+        }
         "opencode" if resolved.model_provider.is_none() => {
             bail!("OpenCode model selectors must use provider/model or ?provider=...");
         }
