@@ -1,7 +1,8 @@
 use serde_json::json;
 use smol_workflow_engine::agent_providers::{
-    AgentProvider, AgentProviderRunInput, ClaudeCodeAgentProvider, ClaudeCodeAgentProviderOptions,
-    CodexAgentProvider, CodexAgentProviderOptions, OpenCodeAgentProvider,
+    create_agent_provider, AgentProvider, AgentProviderRunInput, ClaudeCodeAgentProvider,
+    ClaudeCodeAgentProviderOptions, CodexAgentProvider, CodexAgentProviderOptions,
+    GitHubCopilotAgentProvider, GitHubCopilotAgentProviderOptions, OpenCodeAgentProvider,
     OpenCodeAgentProviderOptions, PiAgentProvider, PiAgentProviderOptions,
 };
 use smol_workflow_engine::environment::{AgentExecutionEnvironment, LocalExecutionEnvironment};
@@ -43,6 +44,82 @@ fn schema_input(prompt: &str) -> AgentProviderRunInput {
         context: Default::default(),
         environment: local_environment(),
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn github_copilot_provider_reads_jsonl_output_and_session_usage() {
+    assert_eq!(
+        create_agent_provider("github-copilot").unwrap().name(),
+        "github-copilot"
+    );
+    let provider = GitHubCopilotAgentProvider::new(GitHubCopilotAgentProviderOptions {
+        command: Some(node()),
+        subcommand: vec![fixture("fake-copilot-provider.mjs")],
+        ..Default::default()
+    });
+    let result = provider
+        .run(input("hello Copilot\nsecond line"))
+        .await
+        .unwrap();
+    assert_eq!(
+        result.output,
+        json!("fake Copilot: hello Copilot\nsecond line")
+    );
+    assert_eq!(result.session_id.as_deref(), Some("copilot-session-1"));
+    assert_eq!(result.model.as_deref(), Some("actual-model"));
+    let usage = result.usage.unwrap();
+    assert_eq!(usage.input_tokens, Some(30));
+    assert_eq!(usage.output_tokens, Some(7));
+    assert_eq!(usage.cache_read_tokens, Some(3));
+    assert_eq!(usage.cache_write_tokens, Some(4));
+    assert_eq!(usage.total_tokens, Some(37));
+    let raw = result.raw.unwrap();
+    assert_eq!(raw["events"][2]["type"], "assistant.message_delta");
+    assert_eq!(raw["events"][4]["sessionId"], "copilot-session-1");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn github_copilot_provider_requests_schema_output_with_model_and_reasoning_options() {
+    let cwd = tempfile::tempdir().unwrap();
+    let fixture_path = std::fs::canonicalize(fixture("fake-copilot-provider.mjs")).unwrap();
+    let provider = GitHubCopilotAgentProvider::new(GitHubCopilotAgentProviderOptions {
+        command: Some(node()),
+        subcommand: vec![fixture_path.to_str().unwrap().into()],
+        ..Default::default()
+    });
+    let mut request = schema_input("structured prompt");
+    request.context.cwd = Some(cwd.path().to_path_buf());
+    let options = request.options.as_mut().unwrap();
+    options["model"] = json!("github-copilot/requested-model");
+    options["thinking"] = json!("low");
+    options["agentType"] = json!("reviewer");
+    let schema = options["schema"].to_string();
+
+    let result = provider.run(request).await.unwrap();
+    assert_eq!(
+        result.output,
+        json!({ "summary": "structured Copilot summary", "count": 1 })
+    );
+    let raw = result.raw.unwrap();
+    let invocation = &raw["events"][0]["data"];
+    assert_eq!(
+        std::fs::canonicalize(invocation["cwd"].as_str().unwrap()).unwrap(),
+        cwd.path().canonicalize().unwrap()
+    );
+    assert_eq!(
+        &invocation["args"].as_array().unwrap()[4..],
+        &[
+            json!("--model"),
+            json!("requested-model"),
+            json!("--reasoning-effort"),
+            json!("low"),
+            json!("--agent"),
+            json!("reviewer"),
+        ]
+    );
+    let prompt = invocation["content"].as_str().unwrap();
+    assert!(prompt.starts_with("structured prompt\n\n"));
+    assert!(prompt.ends_with(&schema));
 }
 
 #[tokio::test(flavor = "current_thread")]

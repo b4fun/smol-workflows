@@ -35,7 +35,7 @@ Commands:
     validates/summarizes the stream without opening the interactive UI.
 
 Common run options:
-  --agent-provider debug|claude-code|codex|opencode|pi
+  --agent-provider debug|claude-code|codex|github-copilot|opencode|pi
   --model-map alias:selector        Repeatable model alias mapping.
   --budget-allowance outputTokens   Optional output-token budget.
   --max-parallel-agents count       Optional agent concurrency cap.
