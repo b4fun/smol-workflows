@@ -1,5 +1,6 @@
 /// <reference path="./workflow-extra-virtual.d.ts" />
 /// <reference path="./workflow-sandbox-virtual.d.ts" />
+/// <reference path="./workflow-json-schema-virtual.d.ts" />
 
 import type { FromSchema } from "json-schema-to-ts";
 import type { JSONSchema } from "./json-schema.js";

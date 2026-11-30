@@ -1729,6 +1729,53 @@ fn validates_schema_fixture_with_debug_provider() {
 }
 
 #[test]
+fn sdk_schema_builders_produce_validated_agent_output() {
+    let run = run_debug(fixture_path("schema-builders.workflow.js"), json!({}));
+    let output = run.output.result;
+
+    assert_eq!(
+        output["schema"],
+        json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$defs": { "unassigned": { "const": "unassigned" } },
+            "type": "object",
+            "properties": {
+                "target": { "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "claim_id": { "type": "string", "minLength": 1 },
+                            "revision": { "type": "integer", "minimum": 1 }
+                        },
+                        "required": ["claim_id", "revision"],
+                        "additionalProperties": false
+                    },
+                    { "$ref": "#/$defs/unassigned" }
+                ] },
+                "lines": { "anyOf": [
+                    { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "maxItems": 2 },
+                    { "type": "null" }
+                ] },
+                "verdict": {
+                    "enum": ["supported", "refuted", "inconclusive"],
+                    "description": "Whether the evidence supports the claim."
+                }
+            },
+            "required": ["target", "lines", "verdict"],
+            "additionalProperties": false
+        })
+    );
+    assert_eq!(
+        output["result"],
+        json!({
+            "target": { "claim_id": "debug-string", "revision": 1 },
+            "lines": [1],
+            "verdict": "supported"
+        })
+    );
+}
+
+#[test]
 fn exposes_shared_budget_across_agents_and_child_workflows() {
     let provider = Arc::new(FixedUsageProvider);
     let result = block_on(run_workflow(RunWorkflowOptions {

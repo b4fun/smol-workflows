@@ -94,6 +94,9 @@ Workflow primitives syntax:
     exec(profile: string, request: { command: string, args?: string[], cwd?: string, env?: Record<string,string>, stdin?: string }): Promise<{ exitCode: number, stdout: string, stderr: string }>
     Run a deterministic command inside a fresh sandbox profile without LLM inference in that sandbox.
 
+  import * as schemaBuilder from "workflow:json-schema"
+    Build plain JSON Schema for agent(prompt, { schema }).
+
   budget
     budget.total: number | null
     budget.spent(): number
