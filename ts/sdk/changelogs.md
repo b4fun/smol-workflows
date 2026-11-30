@@ -4,6 +4,8 @@ Track user-visible changes to `@smol-workflows/sdk`, especially public TypeScrip
 
 ## Unpublished
 
+## 0.1.1
+
 - Added types for the built-in `workflow:json-schema` builders and full Draft 2020-12 keyword coverage in `JSONSchemaObject`.
 
 ## 0.1.0
