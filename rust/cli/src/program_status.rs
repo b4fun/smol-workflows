@@ -30,6 +30,7 @@ impl ProgramStatus {
     }
 }
 
+// OSC 7501 protocol: https://www.superlogical.com/rex/docs/build/program-status
 fn encode_report(state: State, message: &str) -> String {
     let state = match state {
         State::Working => "working",
