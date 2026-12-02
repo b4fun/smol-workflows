@@ -21,8 +21,9 @@ Commands:
     that export workflow metadata. Output columns are NAME, PATH, DESCRIPTION.
 
   smol-wf run <workflow-script> [run-options] [--args-<name> value ...]
-    Run a workflow script. Progress is written to stderr. The final JSON report
-    is written to stdout unless --events is used.
+    Run a workflow script. Progress is written to stderr. When stderr is a
+    terminal and --events is not set, it also receives OSC 7501 program status.
+    The final JSON report is written to stdout unless --events is used.
 
   smol-wf tui run <workflow-script> [run-options] [--args-<name> value ...]
     Run a workflow in the terminal UI and observe live workflow/provider events.

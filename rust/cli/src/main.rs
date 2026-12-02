@@ -1,5 +1,6 @@
 mod dto_history;
 mod paths;
+mod program_status;
 mod tui;
 
 use clap::{Arg, ArgAction, Command as ClapCommand};
@@ -11,6 +12,7 @@ use dto_history::{
 };
 use log::{LevelFilter, Log, Metadata, Record};
 use paths::default_database_path;
+use program_status::{ProgramStatus, State as ProgramState};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -18,7 +20,7 @@ use smol_workflow_engine::agent_providers::{create_agent_provider, AgentProvider
 use smol_workflow_engine::durable::json::WorkflowRunJSON;
 use smol_workflow_engine::durable::runner::{run_local_durable_workflow, LocalDurableRunOptions};
 use smol_workflow_engine::durable::sqlite::SqliteDurableStore;
-use smol_workflow_engine::events::{WorkflowEvent, WorkflowEventSink};
+use smol_workflow_engine::events::{WorkflowEvent, WorkflowEventSink, WorkflowEventType};
 use smol_workflow_engine::metadata::{read_workflow_metadata, WorkflowMetadata};
 use smol_workflow_engine::workflow::AgentSessionLogSink;
 use std::collections::BTreeMap;
@@ -30,6 +32,7 @@ use std::process::Command as ProcessCommand;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::watch;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -1681,6 +1684,36 @@ async fn tui_run_command(script_path: String, argv: Vec<String>) -> anyhow::Resu
 async fn run_command(script_path: String, argv: Vec<String>) -> anyhow::Result<()> {
     let options = parse_run_options(argv)?;
     init_logging(options.log_level);
+
+    let status = ProgramStatus::for_run(options.events);
+    status.report(
+        io::stderr().lock(),
+        ProgramState::Working,
+        "Running workflow",
+    );
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    let cancel_task = tokio::spawn(async move {
+        wait_for_cancel_signal().await;
+        eprintln!("cancellation requested; finishing in-flight session export if needed...");
+        let _ = cancel_tx.send(true);
+    });
+    let result = execute_run(script_path, options, status, cancel_rx.clone()).await;
+    cancel_task.abort();
+    let (state, message) = match &result {
+        Ok(()) => (ProgramState::Done, "Workflow completed"),
+        Err(_) if *cancel_rx.borrow() => (ProgramState::Idle, "Workflow cancelled"),
+        Err(_) => (ProgramState::Error, "Workflow failed; see stderr"),
+    };
+    status.report(io::stderr().lock(), state, message);
+    result
+}
+
+async fn execute_run(
+    script_path: String,
+    options: RunCliOptions,
+    status: ProgramStatus,
+    cancel_rx: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
     log::debug!(
         "cli run script={} db={} agent_provider={} budget_allowance={:?}",
         script_path,
@@ -1713,26 +1746,18 @@ async fn run_command(script_path: String, argv: Vec<String>) -> anyhow::Result<(
     durable_options.model_map = options.model_map;
     durable_options.max_parallel_agent_requests = options.max_parallel_agent_requests;
     durable_options.resume_run_id = options.resume_run_id;
-    let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
-    let cancel_task = tokio::spawn(async move {
-        wait_for_cancel_signal().await;
-        eprintln!("cancellation requested; finishing in-flight session export if needed...");
-        let _ = cancel_tx.send(true);
-    });
     durable_options.cancel_rx = Some(cancel_rx);
     durable_options.event_sink = if options.events {
         Some(Arc::new(JsonlWorkflowEventSink::default()) as Arc<dyn WorkflowEventSink>)
     } else {
-        Some(Arc::new(CliWorkflowEventSink) as Arc<dyn WorkflowEventSink>)
+        Some(Arc::new(CliWorkflowEventSink { status }) as Arc<dyn WorkflowEventSink>)
     };
     if let Some(raw_session_dir) = options.save_raw_sessions.clone() {
         durable_options.session_log_sink = Some(Arc::new(FileAgentSessionLogSink {
             root: raw_session_dir,
         }));
     }
-    let result = run_local_durable_workflow(&mut store, durable_options).await;
-    cancel_task.abort();
-    let result = result?;
+    let result = run_local_durable_workflow(&mut store, durable_options).await?;
     let workflow = result.workflow;
     let report = CliRunReport {
         token_usage: CliTokenUsageReport {
@@ -1765,14 +1790,16 @@ async fn wait_for_cancel_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-struct CliWorkflowEventSink;
+struct CliWorkflowEventSink {
+    status: ProgramStatus,
+}
 
 #[async_trait::async_trait]
 impl WorkflowEventSink for CliWorkflowEventSink {
     async fn emit(&self, event: WorkflowEvent) -> anyhow::Result<()> {
         let mut stderr = io::stderr().lock();
-        match event.event_type.as_str() {
-            "workflow.phase" => {
+        match event.event_type {
+            WorkflowEventType::Phase => {
                 let name = event
                     .data
                     .get("name")
@@ -1783,8 +1810,11 @@ impl WorkflowEventSink for CliWorkflowEventSink {
                 } else {
                     writeln!(stderr, "[phase] {name}")?;
                 }
+                if event.metadata.and_then(|m| m.workflow_depth) == Some(0) {
+                    self.status.report(&mut stderr, ProgramState::Working, name);
+                }
             }
-            "workflow.log" => {
+            WorkflowEventType::Log => {
                 let message = event
                     .data
                     .get("message")
