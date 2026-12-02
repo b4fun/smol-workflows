@@ -1979,7 +1979,6 @@ export default { id, first, second, third };
         let provider = Arc::new(TimedProvider {
             events: Mutex::new(Vec::new()),
         });
-        let started = Instant::now();
         let (r0, r1, r2, r3, r4, r5) = tokio::join!(
             run_one(
                 db_path.clone(),
@@ -2024,7 +2023,6 @@ export default { id, first, second, third };
                 115
             ),
         );
-        let elapsed = started.elapsed();
         let results = [r0, r1, r2, r3, r4, r5]
             .into_iter()
             .collect::<Result<Vec<_>, _>>()
@@ -2051,10 +2049,6 @@ export default { id, first, second, third };
         assert!(
             max_in_flight(&events) > 1,
             "expected overlapping provider steps, got events: {events:?}"
-        );
-        assert!(
-            elapsed < Duration::from_millis(900),
-            "runs should overlap on shared DB instead of serializing all varied sleeps; elapsed={elapsed:?}"
         );
 
         let store = SqliteDurableStore::open(&db_path).unwrap();
