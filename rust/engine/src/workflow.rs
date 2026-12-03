@@ -1,6 +1,7 @@
 use crate::agent_providers::{
-    create_agent_provider, AgentProvider, AgentProviderContext, AgentProviderResult,
-    AgentProviderRunInput, AgentRunIsolation, AgentUsage, AgentUsageCost,
+    create_agent_provider, resolve_provider_cli_flags, AgentProvider, AgentProviderContext,
+    AgentProviderResult, AgentProviderRunInput, AgentRunIsolation, AgentUsage, AgentUsageCost,
+    ProviderCliFlags,
 };
 use crate::environment::{
     AgentExecutionEnvironment, EnvironmentPath, ExecRequest, LocalExecutionEnvironment,
@@ -97,6 +98,7 @@ pub struct RunWorkflowOptions {
     pub args: Value,
     pub agent_provider: Arc<dyn AgentProvider>,
     pub model_map: BTreeMap<String, String>,
+    pub provider_cli_flags: ProviderCliFlags,
     pub budget_total: Option<u64>,
     pub budget_spent: u64,
     pub nesting_depth: usize,
@@ -220,6 +222,7 @@ async fn run_workflow_inner(options: RunWorkflowOptions) -> anyhow::Result<RunWo
         event_start,
         agent_provider: options.agent_provider,
         model_map: options.model_map,
+        provider_cli_flags: options.provider_cli_flags,
         logs: Vec::new(),
         phases: Vec::new(),
         agent_calls: Vec::new(),
@@ -459,6 +462,7 @@ struct RunState {
     event_start: Instant,
     agent_provider: Arc<dyn AgentProvider>,
     model_map: BTreeMap<String, String>,
+    provider_cli_flags: ProviderCliFlags,
     logs: Vec<Vec<Value>>,
     phases: Vec<WorkflowPhaseCall>,
     agent_calls: Vec<WorkflowRuntimeRequest>,
@@ -1132,7 +1136,8 @@ impl RunState {
         let provider_name = provider_override
             .as_deref()
             .unwrap_or_else(|| self.agent_provider.name());
-        let options = resolve_model_options(options, provider_name, &self.model_map)?;
+        let mut options = resolve_model_options(options, provider_name, &self.model_map)?;
+        resolve_provider_cli_flags(&mut options, provider_name, &self.provider_cli_flags)?;
         agent_retry_policy(&options)?;
         log::debug!(
             "agent call provider={} phase={:?} model={:?} prompt_len={}",
@@ -1377,6 +1382,7 @@ impl RunState {
             args: args.unwrap_or(Value::Null),
             agent_provider: Arc::clone(&self.agent_provider),
             model_map: self.model_map.clone(),
+            provider_cli_flags: self.provider_cli_flags.clone(),
             budget_total: self.budget.total,
             budget_spent: self.budget.spent,
             nesting_depth: self.nesting_depth + 1,

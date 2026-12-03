@@ -1004,6 +1004,129 @@ fn run_supports_agent_provider_debug() {
     assert_eq!(stdout["results"]["result"], "echo: hello provider");
 }
 
+#[cfg(unix)]
+#[test]
+fn run_merges_cli_flags_for_effective_agent_providers() {
+    let dir = temp_dir("provider-cli-flags");
+    for executable in ["pi", "claude", "codex", "copilot", "opencode"] {
+        let path = dir.join(executable);
+        fs::write(&path, include_str!("assets/fake-provider-cli-flags")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = std::env::join_paths(
+        std::iter::once(dir.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+
+    for with_cli_flags in [false, true] {
+        let mut command = smol_wf_run("tests/assets/provider-cli-flags.workflow.mjs");
+        command.env("PATH", &path).args(["--agent-provider", "pi"]);
+        if with_cli_flags {
+            command.args([
+                "--agent-provider-cli-flag",
+                "pi:--tools=read,find",
+                "--agent-provider-cli-flag=pi:--name=CLI review",
+                "--agent-provider-cli-flag=claude-code:--tools=Read,Grep",
+                "--agent-provider-cli-flag=codex:--sandbox=read-only",
+                "--agent-provider-cli-flag=github-copilot:--available-tools=view,grep",
+                "--agent-provider-cli-flag=github-copilot:--no-color",
+                "--agent-provider-cli-flag=opencode:--log-level=ERROR",
+            ]);
+        }
+        let output = command.output().expect("smol-wf should run");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let results = &stdout["results"];
+        let argv = |provider: &str| -> Vec<String> {
+            serde_json::from_str(results[provider].as_str().unwrap()).unwrap()
+        };
+        let [pi, claude, codex, copilot, opencode] =
+            ["pi", "claude", "codex", "copilot", "opencode"].map(argv);
+        let structured: Vec<String> =
+            serde_json::from_value(results["structured"]["argv"].clone()).unwrap();
+        let pi_tools = if with_cli_flags {
+            "read,find"
+        } else {
+            "read,grep"
+        };
+        let claude_tools = if with_cli_flags {
+            "Read,Grep"
+        } else {
+            "Read,Grep,Glob"
+        };
+        let pi_name = if with_cli_flags {
+            "CLI review"
+        } else {
+            "Workflow review"
+        };
+        assert_eq!(
+            &pi[..8],
+            &[
+                "--name",
+                pi_name,
+                "--no-session",
+                "--tools",
+                pi_tools,
+                "--print",
+                "--mode",
+                "json"
+            ]
+        );
+        assert_eq!(
+            &claude[..4],
+            &["--tools", claude_tools, "--output-format", "stream-json"]
+        );
+        let codex_mode = if with_cli_flags {
+            "read-only"
+        } else {
+            "workspace-write"
+        };
+        let copilot_tool = if with_cli_flags { "grep" } else { "glob" };
+        let opencode_level = if with_cli_flags { "ERROR" } else { "WARN" };
+        assert_eq!(&codex[..3], &["exec", "--sandbox", codex_mode]);
+        assert_eq!(&copilot[..3], &["--available-tools", "view", copilot_tool]);
+        if with_cli_flags {
+            assert_eq!(copilot[3], "--no-color");
+        }
+        assert_eq!(copilot[3 + usize::from(with_cli_flags)], "--output-format");
+        assert_eq!(
+            &opencode[..5],
+            &["run", "--log-level", opencode_level, "--format", "json"]
+        );
+        assert_eq!(&structured[..4], &pi[..4]);
+        assert_eq!(
+            structured[4],
+            format!("{pi_tools},smol_workflows_structured_output")
+        );
+        assert_eq!(structured[5], "--extension");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn run_rejects_invalid_agent_provider_cli_flag_names() {
+    for flags in [
+        ["--agent-provider-cli-flag", "pi:--"],
+        ["--args-invalid", "true"],
+    ] {
+        let output = smol_wf_run("tests/assets/provider-cli-flags.workflow.mjs")
+            .args(flags)
+            .output()
+            .expect("smol-wf should run");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("invalid provider CLI flag name"),
+            "{stderr}"
+        );
+    }
+}
+
 #[test]
 fn run_accepts_model_map_flag() {
     let output = smol_wf_run("../engine/tests/fixtures/cli-args.workflow.js")

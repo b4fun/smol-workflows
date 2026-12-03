@@ -74,7 +74,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, List, ListItem, Paragraph};
 use ratatui::{Frame, Terminal};
 use serde_json::Value;
-use smol_workflow_engine::agent_providers::create_agent_provider;
+use smol_workflow_engine::agent_providers::{create_agent_provider, ProviderCliFlags};
 use smol_workflow_engine::durable::runner::{run_local_durable_workflow, LocalDurableRunOptions};
 use smol_workflow_engine::durable::sqlite::SqliteDurableStore;
 use smol_workflow_engine::events::{WorkflowEvent, WorkflowEventMetadata, WorkflowEventType};
@@ -118,6 +118,7 @@ pub struct RunCommandOptions {
     pub db_path_is_default: bool,
     pub budget_total: Option<u64>,
     pub model_map: BTreeMap<String, String>,
+    pub provider_cli_flags: ProviderCliFlags,
     pub max_parallel_agent_requests: Option<usize>,
     pub resume_run_id: Option<String>,
     pub session_log_sink: Option<Arc<dyn AgentSessionLogSink>>,
@@ -192,6 +193,7 @@ fn run_workflow_in_thread(
         durable_options.workflow_cwd = options.workflow_cwd;
         durable_options.budget_total = options.budget_total;
         durable_options.model_map = options.model_map;
+        durable_options.provider_cli_flags = options.provider_cli_flags;
         durable_options.max_parallel_agent_requests = options.max_parallel_agent_requests;
         durable_options.resume_run_id = options.resume_run_id;
         durable_options.cancel_rx = Some(cancel_rx);

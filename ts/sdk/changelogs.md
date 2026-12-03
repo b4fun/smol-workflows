@@ -4,6 +4,8 @@ Track user-visible changes to `@smol-workflows/sdk`, especially public TypeScrip
 
 ## Unpublished
 
+- Added `providerCliFlags` to agent options to set provider-specific harness CLI flags per call.
+
 ## 0.1.1
 
 - Added types for the built-in `workflow:json-schema` builders and full Draft 2020-12 keyword coverage in `JSONSchemaObject`.

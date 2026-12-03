@@ -469,6 +469,34 @@ async fn opencode_provider_supports_json_run_and_structured_server_mode() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn opencode_provider_passes_cli_flags_to_serve() {
+    let provider = OpenCodeAgentProvider::new(OpenCodeAgentProviderOptions {
+        command: Some(node()),
+        server_subcommand: vec![fixture("fake-opencode-provider.mjs"), "serve".into()],
+        ..Default::default()
+    });
+    let mut input = schema_input("structured prompt");
+    input.options.as_mut().unwrap()["providerCliFlags"] = json!({
+        "opencode": { "--log-level": "WARN", "--print-logs": null }
+    });
+
+    let result = provider.run(input).await.unwrap();
+    assert_eq!(
+        result.raw.as_ref().unwrap()["session"]["argv"],
+        json!([
+            "serve",
+            "--log-level",
+            "WARN",
+            "--print-logs",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "0"
+        ])
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn opencode_provider_handles_nested_events_and_cache_aliases() {
     let provider = OpenCodeAgentProvider::new(OpenCodeAgentProviderOptions {
         command: Some(node()),

@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require("node:fs");
+const { basename } = require("node:path");
+const harness = basename(process.argv[1]);
+const argv = process.argv.slice(2);
+const emit = (event) => console.log(JSON.stringify(event));
+const text = JSON.stringify(argv);
+const assistant = { role: "assistant", content: [{ type: "text", text }] };
+if (["claude", "codex", "copilot"].includes(harness)) readFileSync(0);
+if (harness === "claude") {
+  emit({ type: "result", session_id: "claude-stub", result: text });
+} else if (harness === "codex") {
+  emit({ type: "session_meta", payload: { id: "codex-stub" } });
+  writeFileSync(argv[argv.indexOf("--output-last-message") + 1], text);
+} else if (harness === "copilot") {
+  writeFileSync(argv[argv.indexOf("--usage-output-file") + 1], "{}");
+  emit({ type: "assistant.message", data: { content: text } });
+  emit({ type: "result", sessionId: "copilot-stub" });
+} else if (harness === "opencode") {
+  emit({ type: "session", sessionID: "opencode-stub" });
+  emit({ type: "message", message: assistant });
+} else {
+  emit({ type: "session", id: "pi-stub" });
+  if (argv.includes("--extension")) {
+    emit({
+      type: "tool_execution_end",
+      toolName: "smol_workflows_structured_output",
+      result: { details: { argv } },
+    });
+  } else {
+    emit({ type: "message_end", message: assistant });
+  }
+}

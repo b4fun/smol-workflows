@@ -1,3 +1,4 @@
+use super::cli_flags::append_provider_cli_flags;
 use super::common::*;
 use super::types::*;
 use crate::environment::EnvironmentPath;
@@ -5,6 +6,8 @@ use anyhow::bail;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+pub(super) const NAME: &str = "pi";
 
 #[derive(Debug, Clone, Default)]
 pub struct PiAgentProviderOptions {
@@ -29,7 +32,7 @@ impl PiAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for PiAgentProvider {
     fn name(&self) -> &str {
-        "pi"
+        NAME
     }
     fn schema_mode(&self) -> AgentProviderSchemaMode {
         AgentProviderSchemaMode::Builtin
@@ -41,6 +44,8 @@ impl AgentProvider for PiAgentProvider {
         run_pi(input, &self.options).await
     }
 }
+
+const STRUCTURED_OUTPUT_TOOL: &str = "smol_workflows_structured_output";
 
 async fn run_pi(
     input: AgentProviderRunInput,
@@ -78,6 +83,7 @@ async fn run_pi(
     let mut args = Vec::new();
     args.extend(options.subcommand.clone());
     args.extend(options.args.clone());
+    append_provider_cli_flags(&mut args, &input.options, NAME);
     if let Some(path) = &extension_path {
         args.extend(["--extension".into(), path.0.clone()]);
     }
@@ -149,6 +155,27 @@ fn join_environment_path(base: &EnvironmentPath, child: &str) -> EnvironmentPath
     EnvironmentPath(format!("{}/{}", base.as_str().trim_end_matches('/'), child))
 }
 
+pub(super) fn tools_with_structured_output(tools: &str) -> String {
+    // Pi requires either an allowlist or a list of modifiers, not a mix.
+    let mut entries = tools
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty());
+    match entries.next() {
+        None => STRUCTURED_OUTPUT_TOOL.to_string(),
+        Some(first) if first.starts_with(['+', '-']) => {
+            format!("{tools},+{STRUCTURED_OUTPUT_TOOL}")
+        }
+        Some(first)
+            if first == STRUCTURED_OUTPUT_TOOL
+                || entries.any(|entry| entry == STRUCTURED_OUTPUT_TOOL) =>
+        {
+            tools.to_string()
+        }
+        Some(_) => format!("{tools},{STRUCTURED_OUTPUT_TOOL}"),
+    }
+}
+
 fn with_structured_output_tool_instruction(prompt: &str) -> String {
     [
         prompt,
@@ -177,7 +204,7 @@ fn build_structured_output_extension(schema: &Value) -> String {
 import {{ Type }} from "typebox";
 
 const structuredOutputTool = defineTool({{
-  name: "smol_workflows_structured_output",
+  name: "{STRUCTURED_OUTPUT_TOOL}",
   label: "Structured Output",
   description: "Submit the final structured response for this agent call.",
   promptSnippet: "Submit the final structured response with the smol_workflows_structured_output tool.",

@@ -1,9 +1,12 @@
+use super::cli_flags::append_provider_cli_flags;
 use super::common::*;
 use super::types::*;
 use anyhow::{bail, Context};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+pub(super) const NAME: &str = "claude-code";
 
 #[derive(Debug, Clone, Default)]
 pub struct ClaudeCodeAgentProviderOptions {
@@ -29,7 +32,7 @@ impl ClaudeCodeAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for ClaudeCodeAgentProvider {
     fn name(&self) -> &str {
-        "claude-code"
+        NAME
     }
 
     fn schema_mode(&self) -> AgentProviderSchemaMode {
@@ -53,6 +56,7 @@ async fn run_claude_code(
     let mut args = Vec::<String>::new();
     args.extend(options.subcommand.clone());
     args.extend(options.args.clone());
+    append_provider_cli_flags(&mut args, &input.options, NAME);
     if let Some(model) = option_str(&input.options, "model") {
         args.extend(["--model".into(), model]);
     }

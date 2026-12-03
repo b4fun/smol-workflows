@@ -161,6 +161,21 @@ if (result) {
 export default result;
 ```
 
+### Provider CLI flags
+
+Set flags per call, keyed by provider name. Only the selected provider's flags apply; `providerCliFlags` does not select a provider.
+
+```ts
+await agent("Review the changes", {
+  providerCliFlags: {
+    pi: { "--tools": "read,grep", "--no-session": null },
+    "claude-code": { "--tools": "Read,Grep" },
+  },
+});
+```
+
+Use a string for a flag value or `null` for a switch. Flags are passed to the harness without shell parsing. The CLI's `--agent-provider-cli-flag` overrides matching per-call flags.
+
 ### JSON Schema builders
 
 Import `workflow:json-schema` to build plain JSON Schema without writing the keywords by hand. The runner provides the built-in module, and the SDK supplies its TypeScript types.

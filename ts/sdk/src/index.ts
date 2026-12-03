@@ -146,6 +146,8 @@ export type DynamicWorkflowAgentRunOptions<Schema extends JSONSchema = JSONSchem
   isolation?: "worktree";
   /** Optional provider-specific subagent/agent type, such as `Explore` or `code-reviewer`. */
   agentType?: string;
+  /** Flags keyed by provider, then flag name. Use null for switches. Runner CLI flags win on conflicts. */
+  providerCliFlags?: Record<string, Record<string, string | null>>;
   /** Optional per-call retry policy for transient provider failures. */
   retry?: AgentRetryOptions;
 };

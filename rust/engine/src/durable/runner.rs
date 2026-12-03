@@ -4,7 +4,9 @@
 //! and root run, execute the existing workflow engine in-process, and persist the
 //! terminal task/run state. Durable retryable steps are introduced separately.
 
-use crate::agent_providers::{AgentProvider, AgentProviderResult, AgentProviderRunInput};
+use crate::agent_providers::{
+    AgentProvider, AgentProviderResult, AgentProviderRunInput, ProviderCliFlags,
+};
 use crate::durable::json::{
     DurableRunMode, FailureReasonJSON, LocalTaskParamsJSON, WorkflowRunJSON,
 };
@@ -36,6 +38,7 @@ pub struct LocalDurableRunOptions {
     pub args: Value,
     pub agent_provider: Arc<dyn AgentProvider>,
     pub model_map: BTreeMap<String, String>,
+    pub provider_cli_flags: ProviderCliFlags,
     pub budget_total: Option<u64>,
     pub max_parallel_agent_requests: Option<usize>,
     pub resume_run_id: Option<String>,
@@ -52,6 +55,7 @@ impl LocalDurableRunOptions {
             args,
             agent_provider,
             model_map: BTreeMap::new(),
+            provider_cli_flags: ProviderCliFlags::new(),
             budget_total: None,
             max_parallel_agent_requests: None,
             resume_run_id: None,
@@ -397,6 +401,7 @@ pub async fn run_local_durable_workflow(
         args: options.args.clone(),
         agent_provider: Arc::clone(&options.agent_provider),
         model_map: options.model_map.clone(),
+        provider_cli_flags: options.provider_cli_flags.clone(),
         budget_total: options.budget_total,
         budget_spent: 0,
         nesting_depth: 0,

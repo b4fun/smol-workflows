@@ -4,6 +4,8 @@ use super::types::{
 };
 use serde_json::{Map, Value};
 
+pub(super) const NAME: &str = "debug";
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DebugAgentProvider;
 
@@ -16,7 +18,7 @@ impl DebugAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for DebugAgentProvider {
     fn name(&self) -> &str {
-        "debug"
+        NAME
     }
 
     fn schema_mode(&self) -> AgentProviderSchemaMode {
