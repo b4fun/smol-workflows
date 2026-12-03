@@ -3,6 +3,7 @@ mod paths;
 mod program_status;
 mod tui;
 
+use anyhow::Context;
 use clap::{Arg, ArgAction, Command as ClapCommand};
 use comfy_table::{presets::NOTHING, Cell, Table};
 use dto_history::{
@@ -16,7 +17,9 @@ use program_status::{ProgramStatus, State as ProgramState};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use smol_workflow_engine::agent_providers::{create_agent_provider, AgentProviderResult};
+use smol_workflow_engine::agent_providers::{
+    create_agent_provider, validate_provider_cli_flag, AgentProviderResult, ProviderCliFlags,
+};
 use smol_workflow_engine::durable::json::WorkflowRunJSON;
 use smol_workflow_engine::durable::runner::{run_local_durable_workflow, LocalDurableRunOptions};
 use smol_workflow_engine::durable::sqlite::SqliteDurableStore;
@@ -1675,6 +1678,7 @@ async fn tui_run_command(script_path: String, argv: Vec<String>) -> anyhow::Resu
         db_path_is_default: options.db_path_is_default,
         budget_total: options.budget_allowance,
         model_map: options.model_map,
+        provider_cli_flags: options.provider_cli_flags,
         max_parallel_agent_requests: options.max_parallel_agent_requests,
         resume_run_id: options.resume_run_id,
         session_log_sink,
@@ -1744,6 +1748,7 @@ async fn execute_run(
     durable_options.workflow_cwd = Some(std::env::current_dir()?);
     durable_options.budget_total = options.budget_allowance;
     durable_options.model_map = options.model_map;
+    durable_options.provider_cli_flags = options.provider_cli_flags;
     durable_options.max_parallel_agent_requests = options.max_parallel_agent_requests;
     durable_options.resume_run_id = options.resume_run_id;
     durable_options.cancel_rx = Some(cancel_rx);
@@ -1877,6 +1882,7 @@ struct RunCliOptions {
     args: Map<String, Value>,
     budget_allowance: Option<u64>,
     model_map: BTreeMap<String, String>,
+    provider_cli_flags: ProviderCliFlags,
     max_parallel_agent_requests: Option<usize>,
     db_path: PathBuf,
     db_path_is_default: bool,
@@ -1891,6 +1897,7 @@ fn parse_run_options(argv: Vec<String>) -> anyhow::Result<RunCliOptions> {
     let mut agent_provider = "debug".to_string();
     let mut budget_allowance = None;
     let mut model_map = BTreeMap::<String, String>::new();
+    let mut provider_cli_flags = ProviderCliFlags::new();
     let mut log_level = LevelFilter::Off;
     let mut resume_run_id = None;
     let mut db_path = None;
@@ -1958,6 +1965,17 @@ fn parse_run_options(argv: Vec<String>) -> anyhow::Result<RunCliOptions> {
                 index += 1;
             }
             index += 1;
+            continue;
+        }
+
+        if token == "--agent-provider-cli-flag" || token.starts_with("--agent-provider-cli-flag=") {
+            let parsed = parse_flag_token(token, argv.get(index + 1).map(String::as_str))?;
+            let (provider, flag, value) = parse_provider_cli_flag_entry(&parsed.value)?;
+            provider_cli_flags
+                .entry(provider.to_string())
+                .or_default()
+                .insert(flag.to_string(), value.map(str::to_owned));
+            index += 1 + usize::from(parsed.consumed_next);
             continue;
         }
 
@@ -2031,6 +2049,7 @@ fn parse_run_options(argv: Vec<String>) -> anyhow::Result<RunCliOptions> {
         args: parse_workflow_args(&workflow_arg_tokens)?,
         budget_allowance,
         model_map,
+        provider_cli_flags,
         max_parallel_agent_requests,
         db_path: match db_path {
             Some(db_path) => db_path,
@@ -2149,6 +2168,19 @@ fn is_workflow_arg_token(token: &str) -> bool {
 struct ParsedFlag {
     value: String,
     consumed_next: bool,
+}
+
+fn parse_provider_cli_flag_entry(entry: &str) -> anyhow::Result<(&str, &str, Option<&str>)> {
+    let (provider, flag) = entry
+        .split_once(':')
+        .context("--agent-provider-cli-flag must use <provider>:<flag>[=<value>]")?;
+    let (flag, value) = match flag.split_once('=') {
+        Some((flag, value)) => (flag, Some(value)),
+        None => (flag, None),
+    };
+    create_agent_provider(provider)?;
+    validate_provider_cli_flag(provider, flag)?;
+    Ok((provider, flag, value))
 }
 
 fn parse_model_map_entry(value: &str) -> anyhow::Result<(String, String)> {
@@ -2367,7 +2399,7 @@ fn cli_command() -> ClapCommand {
                         .allow_hyphen_values(true),
                 )
                 .after_help(
-                    "Run options:\n  --db path (default: platform app state workflows.db)\n  --resume-run run_id\n  --agent-provider debug|claude-code|codex|github-copilot|opencode|pi\n  --model-map alias:selector (repeatable)\n  --budget-allowance outputTokens\n  --max-parallel-agents count\n  --save-raw-sessions dir\n  --events\n  --log-level off|error|warn|info|debug|trace\n  --debug\n  --args-<name> value\n  --args-from-file <json|yaml-file>",
+                    "Run options:\n  --db path (default: platform app state workflows.db)\n  --resume-run run_id\n  --agent-provider debug|claude-code|codex|github-copilot|opencode|pi\n  --agent-provider-cli-flag provider:flag[=value] (repeatable)\n  --model-map alias:selector (repeatable)\n  --budget-allowance outputTokens\n  --max-parallel-agents count\n  --save-raw-sessions dir\n  --events\n  --log-level off|error|warn|info|debug|trace\n  --debug\n  --args-<name> value\n  --args-from-file <json|yaml-file>",
                 ),
         )
         .subcommand(

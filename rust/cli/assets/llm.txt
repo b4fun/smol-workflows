@@ -37,6 +37,9 @@ Commands:
 
 Common run options:
   --agent-provider debug|claude-code|codex|github-copilot|opencode|pi
+  --agent-provider-cli-flag provider:flag[=value]
+                                    Pass a native harness flag; omit =value for a switch.
+                                    Repeatable; overrides matching agent providerCliFlags.
   --model-map alias:selector        Repeatable model alias mapping.
   --budget-allowance outputTokens   Optional output-token budget.
   --max-parallel-agents count       Optional agent concurrency cap.

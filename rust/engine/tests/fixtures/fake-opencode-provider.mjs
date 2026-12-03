@@ -15,7 +15,7 @@ if (args[0] === 'serve') {
           return
         }
 
-        sendJSON(response, { id: 'opencode-session-structured' })
+        sendJSON(response, { id: 'opencode-session-structured', argv: args })
         return
       }
 

@@ -92,7 +92,22 @@ Example:
 smol-wf run ./workflow.mjs --agent-provider pi
 ```
 
-A workflow can still override the provider for individual calls with `agent(prompt, { provider })` or phase metadata.
+Each call uses its explicit `provider`, then its phase's provider, then this default.
+
+### `--agent-provider-cli-flag <provider>:<flag>[=<value>]`
+
+Pass a native harness flag to the named provider, even if it is not the default. Omit `=<value>` for a switch. This option is repeatable and is also available on `smol-wf tui run`.
+
+```sh
+smol-wf run ./workflow.mjs --agent-provider pi \
+  --agent-provider-cli-flag 'pi:--tools=read,grep' \
+  --agent-provider-cli-flag 'pi:--no-session' \
+  --agent-provider-cli-flag 'claude-code:--tools=Read,Grep'
+```
+
+The runner merges these settings with `agent(prompt, { providerCliFlags })` for the selected provider. CLI values win on matching flag names; the last CLI entry wins if repeated for the same provider and flag.
+
+Flags and values pass as separate arguments without shell parsing. For GitHub Copilot's `--available-tools`, pass a comma-separated tool list. OpenCode flags apply to both `run` and `serve`; use flags supported by whichever command the workflow may invoke. Avoid flags that conflict with smol-wf's prompt or output settings. `debug` runs in process and has no harness CLI.
 
 ### `--model-map <alias>:<selector>`
 

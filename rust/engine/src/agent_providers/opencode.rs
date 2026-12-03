@@ -1,3 +1,4 @@
+use super::cli_flags::append_provider_cli_flags;
 use super::common::*;
 use super::types::*;
 use crate::environment::{EnvironmentPath, ExecRequest, NullExecEventSink};
@@ -5,6 +6,8 @@ use anyhow::{anyhow, bail, Context};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+
+pub(super) const NAME: &str = "opencode";
 
 #[derive(Debug, Clone)]
 pub struct OpenCodeAgentProviderOptions {
@@ -51,7 +54,7 @@ impl OpenCodeAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for OpenCodeAgentProvider {
     fn name(&self) -> &str {
-        "opencode"
+        NAME
     }
     fn schema_mode(&self) -> AgentProviderSchemaMode {
         AgentProviderSchemaMode::Builtin
@@ -82,6 +85,7 @@ async fn run_opencode(
     let mut args = Vec::new();
     args.extend(options.subcommand.clone());
     args.extend(options.args.clone());
+    append_provider_cli_flags(&mut args, &input.options, NAME);
     args.extend(["--format".into(), "json".into()]);
     if let Some(model) = option_str(&input.options, "model") {
         args.extend(["--model".into(), model]);
@@ -282,6 +286,7 @@ async fn run_opencode_server_helper(
     let mut server_args = Vec::new();
     server_args.extend(options.server_subcommand.clone());
     server_args.extend(options.server_args.clone());
+    append_provider_cli_flags(&mut server_args, &input.options, NAME);
     server_args.extend([
         "--hostname".into(),
         "127.0.0.1".into(),

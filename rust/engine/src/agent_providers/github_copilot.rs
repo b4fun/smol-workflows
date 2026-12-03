@@ -1,3 +1,4 @@
+use super::cli_flags::append_provider_cli_flags;
 use super::common::*;
 use super::types::*;
 use crate::environment::EnvironmentPath;
@@ -5,6 +6,8 @@ use anyhow::Context;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+pub(super) const NAME: &str = "github-copilot";
 
 #[derive(Debug, Clone, Default)]
 pub struct GitHubCopilotAgentProviderOptions {
@@ -30,7 +33,7 @@ impl GitHubCopilotAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for GitHubCopilotAgentProvider {
     fn name(&self) -> &str {
-        "github-copilot"
+        NAME
     }
 
     fn schema_mode(&self) -> AgentProviderSchemaMode {
@@ -65,6 +68,7 @@ impl AgentProvider for GitHubCopilotAgentProvider {
             .map(|model| model.strip_prefix("github-copilot/").unwrap_or(model));
         let mut args = options.subcommand.clone();
         args.extend(options.args.clone());
+        append_provider_cli_flags(&mut args, &input.options, NAME);
         args.extend([
             "--output-format".into(),
             "json".into(),

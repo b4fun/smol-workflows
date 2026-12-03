@@ -1,3 +1,4 @@
+use super::cli_flags::append_provider_cli_flags;
 use super::common::*;
 use super::types::*;
 use crate::environment::EnvironmentPath;
@@ -5,6 +6,8 @@ use anyhow::{bail, Context};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+pub(super) const NAME: &str = "codex";
 
 #[derive(Debug, Clone)]
 pub struct CodexAgentProviderOptions {
@@ -43,7 +46,7 @@ impl CodexAgentProvider {
 #[async_trait::async_trait]
 impl AgentProvider for CodexAgentProvider {
     fn name(&self) -> &str {
-        "codex"
+        NAME
     }
 
     fn schema_mode(&self) -> AgentProviderSchemaMode {
@@ -73,6 +76,7 @@ async fn run_codex(
         args.push("exec".into());
     }
     args.extend(options.args.clone());
+    append_provider_cli_flags(&mut args, &input.options, NAME);
     if !args.iter().any(|arg| arg == "--skip-git-repo-check") {
         args.push("--skip-git-repo-check".into());
     }
